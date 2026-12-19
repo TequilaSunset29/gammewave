@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   SCALES, getScale, spellScale, noteLabel, defaultTonic, diffScales, describeDiff, neighbours,
   relatives, keySignature, CIRCLE, chooseOctave, MODE_LADDER, stepSizes, enharmonicTonic,
+  cagedPosition, cagedBox, cagedParent, pcSet, GUITAR_TUNING, diatonicChords, spellPc, circleIndex,
 } from '../js/theory.js';
 
 let passed = 0;
@@ -103,6 +104,9 @@ test('Armures du cercle', () => {
     assert.equal(sig.type * sig.count + 0, c.sig, noteLabel(c.maj, 'en'));
     const sigMin = keySignature(spellScale(c.min, getScale('natural_minor')));
     assert.equal(sigMin.type * sigMin.count + 0, c.sig);
+    // avec la tonique répétée à l'octave, comme sur la portée
+    const withOct = keySignature(spellScale(c.min, getScale('natural_minor'), { withOctave: true }));
+    assert.equal(withOct.type * withOct.count + 0, c.sig, 'octave ' + noteLabel(c.min, 'en'));
   }
 });
 
@@ -110,6 +114,49 @@ test('Octave choisie pour la portée', () => {
   assert.equal(chooseOctave({ letter: 0, acc: 0 }, 'treble'), 4);
   assert.equal(chooseOctave({ letter: 4, acc: 0 }, 'treble'), 4);
   assert.equal(chooseOctave({ letter: 0, acc: 0 }, 'bass'), 3);
+});
+
+test('CAGED : positions de Do majeur', () => {
+  const base = Object.fromEntries(['C', 'A', 'G', 'E', 'D'].map((id) => [id, cagedPosition(id, 0).base]));
+  assert.deepEqual(base, { C: 0, A: 3, G: 5, E: 8, D: 10 });
+  const pcs = pcSet(spellScale(defaultTonic(0), getScale('major')));
+  for (const id of ['C', 'A', 'G', 'E', 'D']) {
+    const pos = cagedPosition(id, 0);
+    const box = cagedBox(pos, pcs);
+    const midis = box.map((c) => c.midi);
+    assert.equal(new Set(midis).size, midis.length, `${id} sans doublon`);
+    for (const c of box) assert.ok(c.fret >= Math.max(0, pos.lo) && c.fret <= pos.hi);
+    // chaque corde a 2 ou 3 notes, et toutes les notes de l'accord sont dans la boîte
+    for (let s = 0; s < 6; s++) {
+      const n = box.filter((c) => c.str === s).length;
+      assert.ok(n >= 1 && n <= 3, `${id} corde ${s} : ${n}`);
+    }
+    assert.equal(box.filter((c) => c.chord).length, pos.chord.length, `${id} accord complet`);
+    for (const [s, f] of pos.chord) assert.ok([0, 4, 7].includes((GUITAR_TUNING[s] + f) % 12), `${id} accord de Do`);
+  }
+});
+
+test('CAGED : tonalité parente', () => {
+  const p = (pc, id) => cagedParent(spellScale(defaultTonic(pc, getScale(id)), getScale(id)));
+  assert.equal(p(9, 'natural_minor'), 0); // La mineur → formes de Do majeur
+  assert.equal(p(9, 'pent_minor'), 0);
+  assert.equal(p(9, 'blues'), 0);
+  assert.equal(p(0, 'pent_major'), 0);
+  assert.equal(p(2, 'dorian'), 0);
+  assert.equal(p(9, 'harmonic_minor'), 0);
+  assert.equal(p(0, 'whole_tone'), null);
+  assert.equal(p(0, 'chromatic'), null);
+});
+
+test('Accords diatoniques', () => {
+  const ch = diatonicChords(spellScale(defaultTonic(0), getScale('major')));
+  assert.deepEqual(ch.map((c) => c.numeral), ['I', 'ii', 'iii', 'IV', 'V', 'vi', 'vii°']);
+  assert.deepEqual(ch.map((c) => c.seventh), ['maj7', 'm7', 'm7', 'maj7', '7', 'm7', 'm7♭5']);
+  const hm = diatonicChords(spellScale(defaultTonic(9, getScale('harmonic_minor')), getScale('harmonic_minor')));
+  assert.deepEqual(hm.map((c) => c.numeral), ['i', 'ii°', 'III+', 'iv', 'V', 'VI', 'vii°']);
+  assert.deepEqual(spellPc(1, 1), { letter: 1, acc: -1 }); // Ré♭
+  assert.equal(circleIndex(7), 1);
+  assert.equal(circleIndex(5), 11);
 });
 
 console.log(`${passed} tests réussis`);

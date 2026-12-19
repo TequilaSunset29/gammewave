@@ -10,10 +10,12 @@ Tout reste sur le téléphone (réglages, étoiles, son du micro).
 |---|---|
 | 🔎 **Découvrir** | Choisir une note de départ et une gamme. On la voit sur le clavier ou le manche, sur la portée, et en escalier (tons et demi-tons). Ses « cousines » (mêmes notes) et ses « voisines » (une note change) sont proposées. |
 | 🌈 **Les modes** | *Même maison* : l'échelle de lumière, du lydien au locrien, où une seule note descend à chaque marche. *Mêmes notes* : les 7 modes d'une gamme majeure, chacun avec une autre maison. |
-| 🔀 **Les chemins** | Le chemin des mineures (majeure → mélodique → harmonique → naturelle), les cousines relatives, vers la pentatonique, vers le blues, le tour des quintes, et une comparaison libre de deux gammes. |
-| 🧭 **Le cercle** | Cercle des quintes interactif, armures, relatives, et la note qui change d'une case à l'autre. |
+| 🔀 **Les chemins** | Le chemin des mineures (majeure → mélodique → harmonique → naturelle), les cousines relatives, vers la pentatonique, vers le blues, le tour des quintes complet (quintes ou quartes, majeures ou mineures, jusqu'au bouclage enharmonique), et une comparaison libre de deux gammes. |
+| 🧭 **Le cercle** | Cercle des quintes interactif, armures, relatives, et la note qui change d'une case à l'autre. Au niveau avancé, une **vue experte** : armures et nouvelle altération, enharmonies, anneau des accords diminués, accords de la tonalité (I à vii°, avec septièmes), modes, dominantes secondaires, substitution tritonique, homonyme et notes communes. |
 | 🎮 **Jouer** | Complète la gamme, L'intrus, À l'oreille, Construis la gamme (sur le clavier ou la guitare), Quelle note a changé ? Chaque jeu a plusieurs niveaux et donne jusqu'à 3 étoiles. |
 | 🎤 **Mon instrument** | Accordeur et « Joue la gamme » : l'appli écoute l'instrument au micro et valide chaque note, sans connexion. |
+
+À la guitare, la **méthode CAGED** montre la gamme forme par forme (C, A, G, E, D) avec l'accord qui sert de repère, ou les 5 formes enchaînées le long du manche.
 
 Réglages : notes **Do Ré Mi** ou **C D E**, **piano** ou **guitare**, **clé de sol** ou **clé de fa**, noms sous la portée, niveau **débutant** ou **avancé** (degrés, intervalles, gammes en plus), volume.
 
@@ -43,6 +45,10 @@ node tests/theory.test.mjs
 
 ```powershell
 node tests/pitch.test.mjs
+```
+
+```powershell
+node tests/tour.test.mjs
 ```
 
 **Publier une mise à jour** : changer `VERSION` dans `sw.js`, sinon les téléphones garderont l'ancienne version en cache.

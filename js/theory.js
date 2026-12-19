@@ -309,8 +309,9 @@ export const SHARP_ORDER = [3, 0, 4, 1, 5, 2, 6]; // Fa Do Sol Ré La Mi Si
 export const FLAT_ORDER = [6, 2, 5, 1, 4, 0, 3]; // Si Mi La Ré Sol Do Fa
 
 export function keySignature(notes) {
-  const sharps = notes.filter((n) => n.acc > 0).length;
-  const flats = notes.filter((n) => n.acc < 0).length;
+  // une lettre ne compte qu'une fois (la tonique répétée à l'octave ne double pas l'armure)
+  const sharps = new Set(notes.filter((n) => n.acc > 0).map((n) => n.letter)).size;
+  const flats = new Set(notes.filter((n) => n.acc < 0).map((n) => n.letter)).size;
   if (sharps) return { type: 1, count: sharps, letters: SHARP_ORDER.slice(0, sharps) };
   return { type: -1, count: flats, letters: FLAT_ORDER.slice(0, flats) };
 }
@@ -350,3 +351,103 @@ export function pcToNote(pc) {
   const [letter, acc] = map[mod(pc, 12)];
   return { letter, acc };
 }
+
+// ---------- Méthode CAGED (guitare) ----------
+// Les 5 formes d'accord majeur ouvertes (C, A, G, E, D), déplacées le long du manche.
+// Cordes : 0 = Mi grave … 5 = Mi aigu. null = corde non jouée. root : [corde, case] de la fondamentale dans la forme ouverte.
+export const CAGED_SHAPES = [
+  { id: 'C', frets: [null, 3, 2, 0, 1, 0], root: [1, 3] },
+  { id: 'A', frets: [null, 0, 2, 2, 2, 0], root: [1, 0] },
+  { id: 'G', frets: [3, 2, 0, 0, 0, 3], root: [0, 3] },
+  { id: 'E', frets: [0, 2, 2, 1, 0, 0], root: [0, 0] },
+  { id: 'D', frets: [null, null, 0, 2, 3, 2], root: [2, 0] },
+];
+
+// Tonalité majeure « parente » dont on emprunte les 5 formes : celle qui partage le plus de notes,
+// en préférant la tonique elle-même, puis sa relative majeure (pour les gammes mineures).
+export function cagedParent(notes) {
+  const pcs = [...new Set(notes.map((n) => n.pc))];
+  if (pcs.length < 5 || pcs.length > 7 || !notes.length) return null;
+  const steps = stepSizes(notes.slice(0, pcs.length).concat([{ midi: notes[0].midi + 12 }]));
+  if (steps.every((x) => x === 2)) return null; // gamme par tons : pas de forme
+  const t = notes[0].pc;
+  const minorish = notes.some((n) => n.degree === 'b3') && !notes.some((n) => n.degree === '3');
+  const prefer = minorish ? [mod(t + 3, 12), t] : [t, mod(t + 3, 12)];
+  let best = null, bestScore = -1;
+  for (const r of [...prefer, ...Array.from({ length: 12 }, (_, i) => i)]) {
+    const maj = [0, 2, 4, 5, 7, 9, 11].map((x) => mod(r + x, 12));
+    const score = pcs.filter((p) => maj.includes(p)).length;
+    if (score > bestScore) { best = r; bestScore = score; }
+  }
+  return best;
+}
+
+// Position d'une forme pour la tonalité majeure rootPc : case de base (le « sillet » déplacé),
+// fenêtre de 5 cases [lo, hi] et cases de l'accord.
+export function cagedPosition(shapeId, rootPc, shift = 0) {
+  const sh = CAGED_SHAPES.find((x) => x.id === shapeId);
+  const [rs, rf] = sh.root;
+  const base = mod(rootPc - GUITAR_TUNING[rs] - rf, 12) + shift;
+  const lo = base - 1, hi = base + 3;
+  const chord = sh.frets.map((f, str) => (f === null ? null : [str, base + f])).filter(Boolean);
+  return { id: shapeId, base, lo, hi, chord, root: [rs, base + rf] };
+}
+
+// Notes de la gamme dans la fenêtre d'une forme, chaque hauteur une seule fois
+// (entre les cordes Sol et Si, la note en double est gardée sur la corde la plus aisée).
+export function cagedBox(pos, scalePcs) {
+  const chordKeys = new Set(pos.chord.map(([s, f]) => `${s}:${f}`));
+  const cells = [];
+  for (let str = 0; str < 6; str++) {
+    for (let f = Math.max(0, pos.lo); f <= pos.hi; f++) {
+      const midi = GUITAR_TUNING[str] + f;
+      if (scalePcs.includes(mod(midi, 12))) cells.push({ str, fret: f, midi, chord: chordKeys.has(`${str}:${f}`) });
+    }
+  }
+  const byMidi = new Map();
+  for (const c of cells) {
+    const other = byMidi.get(c.midi);
+    if (!other) { byMidi.set(c.midi, c); continue; }
+    // garder la note de l'accord, sinon la plus basse en case (moins d'extension)
+    const keepNew = (c.chord && !other.chord) || (c.chord === other.chord && c.fret < other.fret);
+    if (keepNew) byMidi.set(c.midi, c);
+  }
+  return [...byMidi.values()];
+}
+
+// ---------- Accords d'une gamme de 7 notes (pour le cercle expert) ----------
+
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+export const CHORD_KINDS = {
+  maj: { triad: '', seventh: { 11: 'maj7', 10: '7' } },
+  min: { triad: 'm', seventh: { 10: 'm7', 11: 'm(maj7)' } },
+  dim: { triad: '°', seventh: { 10: 'm7♭5', 9: '°7' } },
+  aug: { triad: '+', seventh: { 11: '+maj7', 10: '+7' } },
+};
+
+export function diatonicChords(notes) {
+  const sc = notes.slice(0, 7);
+  if (sc.length !== 7) return [];
+  return sc.map((n, k) => {
+    const third = sc[(k + 2) % 7], fifth = sc[(k + 4) % 7], sev = sc[(k + 6) % 7];
+    const i3 = mod(third.pc - n.pc, 12), i5 = mod(fifth.pc - n.pc, 12), i7 = mod(sev.pc - n.pc, 12);
+    const quality = i3 === 4 ? (i5 === 8 ? 'aug' : 'maj') : (i5 === 6 ? 'dim' : 'min');
+    const r = ROMAN[k];
+    const numeral = quality === 'maj' ? r : quality === 'aug' ? r + '+' : quality === 'dim' ? r.toLowerCase() + '°' : r.toLowerCase();
+    return {
+      degree: k + 1, root: { letter: n.letter, acc: n.acc }, pc: n.pc, quality, numeral,
+      notes: [n, third, fifth], seventhNote: sev, seventh: CHORD_KINDS[quality].seventh[i7] || '7',
+    };
+  });
+}
+
+// Note d'une lettre donnée qui sonne pc (pour nommer dominantes et substitutions).
+export function spellPc(letter, pc) {
+  letter = mod(letter, 7);
+  let acc = mod(pc - LETTER_PC[letter], 12);
+  if (acc > 6) acc -= 12;
+  return { letter, acc };
+}
+
+// Case du cercle (0 = Do, 1 = Sol…) de la tonalité majeure de tonique pc.
+export const circleIndex = (pc) => mod(pc * 7, 12);

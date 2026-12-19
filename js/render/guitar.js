@@ -4,13 +4,20 @@ import { noteLabel, degreeText, mod, GUITAR_TUNING } from '../theory.js';
 
 // [dernière case cachée, dernière case affichée] : « low » = cordes à vide + cases 1 à 7.
 export const GUITAR_ZONES = { low: [0, 7], high: [4, 12], all: [0, 12] };
+export const CAGED_COLORS = { C: '#ff9bd2', A: '#ffe08a', G: '#9ff0b4', E: '#8fe3ff', D: '#c9b2ff' };
 
 export function renderGuitar({
   notes = [], ghosts = [], notation = 'fr', showDegrees = false, onTap = null,
   marks = new Map(), zone = 'low', orientation = 'auto', tonicPc = null,
+  caged = null, // { one: position, box } ou { all: [positions] }
 } = {}) {
   const vertical = orientation === 'auto' ? window.innerWidth < window.innerHeight : orientation === 'vertical';
-  const [f0, f1] = vertical ? GUITAR_ZONES[zone] || GUITAR_ZONES.low : GUITAR_ZONES.all;
+  let [f0, f1] = vertical ? GUITAR_ZONES[zone] || GUITAR_ZONES.low : GUITAR_ZONES.all;
+  if (caged) {
+    if (!vertical || caged.all) [f0, f1] = [0, 15];
+    else [f0, f1] = caged.one.lo <= 0 ? [0, Math.max(4, caged.one.hi)] : [caged.one.lo - 1, caged.one.hi];
+  }
+  const keep = caged?.one ? new Map(caged.box.map((c) => [`${c.str}:${c.fret}`, c])) : null;
   const byPc = new Map(notes.map((n) => [n.pc, n]));
   const ghostByPc = new Map(ghosts.filter((g) => !byPc.has(g.pc)).map((g) => [g.pc, g]));
   const tPc = tonicPc ?? (notes[0] ? notes[0].pc : null);
@@ -19,8 +26,8 @@ export function renderGuitar({
 
   let W, H, pos, fretLine;
   if (vertical) {
-    const SP = 46, FH = 40, left = 40, top = openRow ? 48 : 22;
-    W = left * 2 + 5 * SP - 8;
+    const SP = 46, FH = caged?.all ? 34 : 40, left = 40, top = openRow ? 48 : 22;
+    W = left * 2 + 5 * SP - 8 + (caged?.all ? 40 : 0);
     H = top + nFrets * FH + 18;
     const fy = (f) => (f === 0 ? top - 22 : top + (f - f0 - 0.5) * FH);
     pos = (str, f) => ({ x: left + str * SP, y: fy(f) });
@@ -31,23 +38,46 @@ export function renderGuitar({
       ? [{ x: left + 1.5 * SP, y: fy(f) }, { x: left + 3.5 * SP, y: fy(f) }]
       : [{ x: left + 2.5 * SP, y: fy(f) }];
   } else {
-    const SP = 32, FW = 52, top = 22, left = 50;
-    W = left + 12 * FW + 14;
-    H = top * 2 + 5 * SP + 12;
+    const SP = 32, FW = 52, top = caged?.all ? 56 : 22, left = 50;
+    W = left + f1 * FW + 14;
+    H = top + 22 + 5 * SP + 12;
     const fx = (f) => (f === 0 ? left - 26 : left + (f - 0.5) * FW);
     pos = (str, f) => ({ x: fx(f), y: top + (5 - str) * SP });
     fretLine = (k) => ({ x1: left + k * FW, x2: left + k * FW, y1: top - 8, y2: top + 5 * SP + 8 });
-    pos.stringLine = (str) => ({ x1: left, x2: left + 12 * FW, y1: top + (5 - str) * SP, y2: top + (5 - str) * SP });
+    pos.stringLine = (str) => ({ x1: left, x2: left + f1 * FW, y1: top + (5 - str) * SP, y2: top + (5 - str) * SP });
     pos.fretNum = (f) => ({ x: fx(f), y: H - 4 });
     pos.marker = (f, dbl) => dbl
       ? [{ x: fx(f), y: top + 1.5 * SP }, { x: fx(f), y: top + 3.5 * SP }]
       : [{ x: fx(f), y: top + 2.5 * SP }];
   }
 
+  // Étendue [a, b] de cases sur la longueur du manche (pour les zones CAGED).
+  const span = (a, b) => {
+    const p0 = pos(0, Math.max(a, f0 === 0 ? 0 : f0 + 1)), p1 = pos(0, b);
+    const half = vertical ? (caged?.all ? 17 : 20) : 26;
+    return vertical ? [p0.y - half, p1.y + half] : [p0.x - half, p1.x + half];
+  };
+
   const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'gtr ' + (vertical ? 'vertical' : 'horizontal'), role: 'group', 'aria-label': 'Manche de guitare' });
   const board = s('g', { class: 'board' });
   // repères de cases
-  for (const f of [3, 5, 7, 9, 12]) {
+  if (caged?.one && !vertical) {
+    const [a, b] = span(caged.one.lo, caged.one.hi);
+    board.append(s('rect', { x: a, y: 4, width: b - a, height: H - 22, rx: 10, class: 'caged-zone', fill: CAGED_COLORS[caged.one.id] }));
+  }
+  if (caged?.all) {
+    caged.all.forEach((p, i) => {
+      const [a, b] = span(Math.max(0, p.lo), p.hi);
+      const lane = i % 3, color = CAGED_COLORS[p.id];
+      const r = vertical
+        ? { x: W - 42 + lane * 13, y: a + 3, width: 9, height: b - a - 6 }
+        : { x: a + 3, y: 5 + lane * 14, width: b - a - 6, height: 9 };
+      board.append(s('rect', { ...r, rx: 4.5, fill: color, class: 'caged-bar' }));
+      const lx = vertical ? r.x + 4.5 : r.x + r.width / 2, ly = vertical ? r.y + r.height / 2 + 4 : r.y + 8;
+      board.append(s('text', { x: lx, y: ly, 'text-anchor': 'middle', class: 'caged-lbl' }, p.id));
+    });
+  }
+  for (const f of [3, 5, 7, 9, 12, 15]) {
     if (f <= f0 || f > f1) continue;
     for (const p of pos.marker(f, f === 12)) board.append(s('circle', { cx: p.x, cy: p.y, r: 5, class: 'fret-dot' }));
   }
@@ -78,9 +108,13 @@ export function renderGuitar({
       const g = ghostByPc.get(pc);
       if (n || g) {
         const note = n || g;
+        const cell = keep ? keep.get(`${str}:${f}`) : null;
+        const out = keep && n && !cell;
         const el = dot(p, note, notation, {
-          ghost: !n, tonic: n && pc === tPc, degree: n && showDegrees ? degreeText(n.degree) : null, mark: n ? marks.get(pc) : null,
+          ghost: !n, tonic: n && pc === tPc, degree: n && showDegrees && !out ? degreeText(n.degree) : null, mark: n ? marks.get(pc) : null,
+          chord: cell?.chord, chordColor: caged?.one ? CAGED_COLORS[caged.one.id] : null,
         });
+        if (out) el.classList.add('out');
         el.dataset.pc = pc;
         el.dataset.midi = midi;
         dots.append(el);
@@ -125,9 +159,10 @@ export function renderGuitar({
   };
 }
 
-function dot(p, note, notation, { ghost = false, tonic = false, degree = null, mark = null } = {}) {
+function dot(p, note, notation, { ghost = false, tonic = false, degree = null, mark = null, chord = false, chordColor = null } = {}) {
   const color = NOTE_COLORS[note.letter];
   const g = s('g', { class: 'gdot' + (ghost ? ' ghost' : '') + (tonic ? ' tonic' : ''), transform: `translate(${p.x},${p.y})` });
+  if (chord) g.append(s('circle', { r: 19.5, fill: 'none', stroke: chordColor || '#fff', 'stroke-width': 3, class: 'chord-ring' }));
   g.append(s('circle', {
     r: 15, fill: ghost ? 'rgba(20,12,40,.6)' : color,
     stroke: ghost ? color : tonic ? '#ffffff' : INK, 'stroke-width': tonic ? 3 : 1, 'stroke-dasharray': ghost ? '4 3' : null,

@@ -3,7 +3,7 @@ import { h, clear, NOTE_COLORS } from './dom.js';
 import { settings, setSetting, isAdvanced } from './store.js';
 import {
   GROUPS, SCALES, scaleTitle, defaultTonic, enharmonicTonic, tonicLabel, tonicPc, mod,
-  diffScales, describeDiff,
+  diffScales, describeDiff, cagedParent, cagedPosition, cagedBox, CAGED_SHAPES,
 } from './theory.js';
 import { renderKeyboard } from './render/keyboard.js';
 import { renderGuitar } from './render/guitar.js';
@@ -47,7 +47,7 @@ export function replacePath(path) {
 
 export const encodeTonic = (t) => `${t.letter}_${t.acc}`;
 export function decodeTonic(str) {
-  const m = /^(\d)_(-?\d)$/.exec(str || '');
+  const m = /^([0-6])_(-?[0-2])$/.exec(str || '');
   return m ? { letter: Number(m[1]), acc: Number(m[2]) } : null;
 }
 
@@ -188,9 +188,37 @@ export function instrumentPanel(getProps, { onTap = null, showSwitch = true } = 
       bar.append(segmented([{ value: 'piano', label: '🎹 Piano' }, { value: 'guitar', label: '🎸 Guitare' }],
         settings.instrument, (v) => { setSetting('instrument', v); render(); }, 'small'));
     }
-    if (isG && portrait) {
+    const parent = isG && !onTap ? cagedParent(p.notes || []) : null;
+    const cagedOn = parent !== null && settings.caged !== 'off';
+    if (isG && portrait && !cagedOn) {
       bar.append(segmented([{ value: 'low', label: 'Cases 0–7' }, { value: 'high', label: '5–12' }],
         settings.guitarZone, (v) => { setSetting('guitarZone', v); render(); }, 'small'));
+    }
+    let caged = null, caption = null;
+    if (parent !== null) {
+      const opts = [{ value: 'off', label: 'Libre' }, ...CAGED_SHAPES.map((x) => ({ value: x.id, label: x.id })), { value: 'all', label: 'Tout' }];
+      bar.append(h('div', { class: 'caged-row' }, h('span', { class: 'caged-t' }, 'CAGED'),
+        segmented(opts, settings.caged, (v) => { setSetting('caged', v); render(); }, 'small caged-seg')));
+      if (cagedOn) {
+        const N = settings.notation;
+        const parentName = tonicLabel(defaultTonic(parent), N) + ' majeur';
+        const tPc = p.tonicPc ?? p.notes[0].pc;
+        const own = parent === tPc && !(p.notes || []).some((n) => n.degree === 'b3');
+        const via = own ? '' : `Cette gamme emprunte les formes de ${parentName} (mêmes notes, ou presque). `;
+        const openName = (id) => tonicLabel(defaultTonic({ C: 0, A: 9, G: 7, E: 4, D: 2 }[id]), N);
+        if (settings.caged === 'all') {
+          const all = CAGED_SHAPES.map((x) => cagedPosition(x.id, parent));
+          const again = all.filter((q) => q.hi + 12 <= 15).map((q) => cagedPosition(q.id, parent, 12));
+          caged = { all: [...all, ...again].sort((x, y) => x.lo - y.lo) };
+          caption = `${via}Les 5 formes s’enchaînent le long du manche, dans l’ordre C → A → G → E → D, et ça recommence 12 cases plus haut.`;
+        } else {
+          const pos = cagedPosition(settings.caged, parent);
+          caged = { one: pos, box: cagedBox(pos, [...new Set(p.notes.map((n) => n.pc))]) };
+          const strName = ['6e corde', '5e corde', '4e corde'][pos.root[0]];
+          caption = `${via}Forme ${pos.id} : l’accord de ${parentName} a la même forme que l’accord de ${openName(pos.id)} joué à vide (notes entourées). `
+            + `Sa fondamentale est sur la ${strName}, case ${pos.root[1]}. Des cases ${Math.max(0, pos.lo)} à ${pos.hi}, toute la gamme est sous la main.`;
+        }
+      }
     }
     const common = {
       notes: p.notes || [], ghosts: p.ghosts || [], notation: settings.notation,
@@ -198,7 +226,7 @@ export function instrumentPanel(getProps, { onTap = null, showSwitch = true } = 
     };
     if (isG) {
       api = renderGuitar({
-        ...common, zone: settings.guitarZone, tonicPc: p.tonicPc,
+        ...common, zone: settings.guitarZone, tonicPc: p.tonicPc, caged,
         marks: new Map((p.marks || []).map(([n, m]) => [n.pc, m])),
         onTap: (t) => {
           if (onTap) onTap({ ...t, guitar: true });
@@ -217,6 +245,7 @@ export function instrumentPanel(getProps, { onTap = null, showSwitch = true } = 
     }
     view.className = 'inst-view ' + (isG ? 'is-guitar' + (api.vertical ? ' vertical' : '') : 'is-piano');
     view.append(api.el);
+    if (caption) view.append(h('p', { class: 'caged-cap' }, caption));
   }
 
   render();

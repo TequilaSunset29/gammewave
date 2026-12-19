@@ -1,11 +1,12 @@
 import { h, clear } from '../dom.js';
 import {
   appBar, go, tonicPicker, scaleButton, scaleDisplay, comparison, linesBox, replacePath,
-  encodeTonic, decodeTonic, playMidi,
+  encodeTonic, decodeTonic, playMidi, segmented,
 } from '../ui.js';
 import { settings, isAdvanced, remember, recall } from '../store.js';
 import {
   getScale, defaultTonic, spellScale, chooseOctave, fullName, tonicPc, MODE_LADDER,
+  enharmonicTonic, keySignature, tonicLabel, noteLabel, sameTonic,
 } from '../theory.js';
 import { renderStaff } from '../render/staff.js';
 import { playSequence, playNote } from '../audio.js';
@@ -53,13 +54,71 @@ export const PATHS = [
   },
   {
     id: 'quintes', emoji: '🧭', title: 'Le tour des quintes',
-    desc: 'À chaque pas, on part de la 5e note et un dièse apparaît.',
-    steps: [
-      { s: 'major', text: 'On part d’une gamme majeure. À chaque pas, la nouvelle maison est la 5e note de la gamme précédente.' },
-      { s: 'major', fromDegree: 5 }, { s: 'major', fromDegree: 5 }, { s: 'major', fromDegree: 5 }, { s: 'major', fromDegree: 5 },
-    ],
+    desc: 'Un ♯ de plus à chaque quinte, un ♭ de plus à chaque quarte, jusqu’à boucler le cercle.',
+    tour: true, steps: [{ s: 'major' }],
   },
 ];
+
+// ---------- Le tour des quintes : 7 pas dans un sens, puis le bouclage enharmonique ----------
+
+const nextOnCircle = (t, sc, up) => {
+  const n = spellScale(t, sc).find((x) => x.num === (up ? 5 : 4));
+  return { letter: n.letter, acc: n.acc };
+};
+
+export function tourSteps(dir, kind) {
+  const up = dir === 'up';
+  const sc = getScale(kind === 'maj' ? 'major' : 'natural_minor');
+  let t = kind === 'maj' ? { letter: 0, acc: 0 } : { letter: 5, acc: 0 };
+  const out = [{ s: sc.id, tonic: t, role: 'start' }];
+  for (let k = 1; k <= 7; k++) {
+    t = nextOnCircle(t, sc, up);
+    out.push({ s: sc.id, tonic: t, role: 'step', k });
+  }
+  const enh = enharmonicTonic(t) || defaultTonic(tonicPc(t), sc);
+  out.push({ s: sc.id, tonic: enh, role: 'loop' });
+  return out;
+}
+
+function tourText(steps, i, dir, kind, N) {
+  const up = dir === 'up';
+  const sc = getScale(steps[0].s);
+  const st = steps[i];
+  const name = (x) => fullName(x.tonic, sc, N);
+  const sign = up ? '♯' : '♭';
+  if (st.role === 'start') {
+    return up
+      ? `On part de ${name(st)} : aucune altération. À chaque pas, la nouvelle maison est la 5e note de la gamme précédente : on monte d’une quinte, et un dièse apparaît.`
+      : `On part de ${name(st)} : aucune altération. À chaque pas, la nouvelle maison est la 4e note de la gamme précédente : on monte d’une quarte (c’est comme descendre d’une quinte), et un bémol apparaît.`;
+  }
+  if (st.role === 'step') {
+    // Le nouveau dièse est la 7e note (majeur) ou la 2e (mineur) ; le nouveau bémol, la 4e (majeur) ou la 6e (mineur).
+    const deg = up ? (kind === 'maj' ? 7 : 2) : (kind === 'maj' ? 4 : 6);
+    const n = spellScale(st.tonic, sc).find((x) => x.num === deg);
+    const lines = [
+      `${tonicLabel(st.tonic, N)} est la ${up ? '5e' : '4e'} note de ${name(steps[i - 1])}.`,
+      `Un ${up ? 'dièse' : 'bémol'} de plus : ${noteLabel(n, N)}, c’est la ${deg}e note de la nouvelle gamme. Total : ${st.k} ${sign}.`,
+    ];
+    const enh = st.k === 6 && enharmonicTonic(st.tonic);
+    if (enh) lines.push(`Astuce : ${name(st)} (6 ${sign}) sonne comme ${fullName(enh, sc, N)} (6 ${up ? '♭' : '♯'}). On pourrait déjà passer de l’autre côté du cercle ici.`);
+    if (st.k === 7) lines.push(`C’est le maximum : les 7 notes sont ${up ? 'dièsées' : 'bémolisées'} !`);
+    return lines.join(' ');
+  }
+  // Bouclage : même son, autre orthographe, puis on revient à la maison par l’autre côté.
+  const last = steps[i - 1];
+  const sigLast = keySignature(spellScale(last.tonic, sc));
+  const sigEnh = keySignature(spellScale(st.tonic, sc));
+  const sigTxt = (g) => (g.count ? `${g.count} ${g.type > 0 ? '♯' : '♭'}` : 'aucune altération');
+  const chain = [];
+  let t = st.tonic;
+  for (let k = 0; k < 12 && !sameTonic(t, steps[0].tonic); k++) {
+    t = nextOnCircle(t, sc, up);
+    chain.push(tonicLabel(t, N));
+  }
+  return `${name(last)} (${sigTxt(sigLast)}) sonne exactement comme ${name(st)} (${sigTxt(sigEnh)}) : mêmes touches sur le piano, mêmes cases sur la guitare. On dit qu’elles sont « enharmoniques ». `
+    + `On continue de l’autre côté du cercle, et les ${up ? 'bémols' : 'dièses'} disparaissent un par un : ${tonicLabel(st.tonic, N)} → ${chain.join(' → ')}. `
+    + `12 ${up ? 'quintes' : 'quartes'}, et le cercle est bouclé !`;
+}
 
 export function pathsScreen(root, params) {
   if (params[0]) {
@@ -92,9 +151,24 @@ function pathView(root, path, params) {
   const explain = h('div');
   const display = scaleDisplay();
   const nav = h('div', { class: 'row wrap play-row' });
-  root.append(h('div', { class: 'label' }, 'Note de départ'), picker.el, stepsBar, title, nav, explain, display.el);
+  let dir = recall('tour.dir', 'up');
+  let kind = recall('tour.kind', 'maj');
+  if (path.tour) {
+    root.append(h('div', { class: 'tour-pick' },
+      segmented([{ value: 'up', label: '↻ Quintes (♯)' }, { value: 'down', label: '↺ Quartes (♭)' }], dir,
+        (v) => { dir = v; remember('tour.dir', v); step = 0; update(); }, 'small'),
+      segmented([{ value: 'maj', label: '☀️ Majeures' }, { value: 'min', label: '🌧️ Mineures' }], kind,
+        (v) => { kind = v; remember('tour.kind', v); step = 0; update(); }, 'small')),
+    stepsBar, title, nav, explain, display.el);
+  } else {
+    root.append(h('div', { class: 'label' }, 'Note de départ'), picker.el, stepsBar, title, nav, explain, display.el);
+  }
 
   function chain() {
+    if (path.tour) {
+      const raw = tourSteps(dir, kind);
+      return raw.map((st, i) => ({ ...st, scale: getScale(st.s), text: tourText(raw, i, dir, kind, N) }));
+    }
     const out = [];
     let t = tonic;
     path.steps.forEach((st, i) => {
@@ -110,31 +184,38 @@ function pathView(root, path, params) {
   }
 
   function update() {
-    replacePath(`chemins/${path.id}/${encodeTonic(tonic)}`);
+    replacePath(path.tour ? `chemins/${path.id}` : `chemins/${path.id}/${encodeTonic(tonic)}`);
     const steps = chain();
     const cur = steps[step];
     clear(stepsBar);
     steps.forEach((st, i) => stepsBar.append(h('button', {
       class: 'step' + (i === step ? ' on' : '') + (i < step ? ' done' : ''),
       onclick: () => { step = i; update(); },
-    }, h('span', { class: 'step-n' }, String(i + 1)), `${st.scale.emoji} ${fullName(st.tonic, st.scale, N, { asMode: st.asMode })}`)));
+    }, h('span', { class: 'step-n' }, String(i + 1)), `${st.role === 'loop' ? '🔁' : st.scale.emoji} ${fullName(st.tonic, st.scale, N, { asMode: st.asMode })}`)));
 
     const oct = chooseOctave(cur.tonic, settings.clef);
     const shown = spellScale(cur.tonic, cur.scale, { octave: oct, withOctave: true });
     title.textContent = `${cur.scale.emoji} ${fullName(cur.tonic, cur.scale, N, { asMode: cur.asMode })}`;
     clear(explain);
     let prevShown = null;
+    const keySig = path.tour ? keySignature(shown) : null;
     if (step > 0) {
       const p = steps[step - 1];
       prevShown = spellScale(p.tonic, p.scale, { octave: chooseOctave(p.tonic, settings.clef), withOctave: true });
+    }
+    if (cur.role === 'loop') {
+      explain.append(linesBox([cur.text]));
+      display.update({ notes: shown, keySig });
+    } else if (step > 0) {
+      const p = steps[step - 1];
       const sameOct = p.tonic.letter === cur.tonic.letter && p.tonic.acc === cur.tonic.acc;
       const a = sameOct ? spellScale(p.tonic, p.scale, { octave: oct }) : prevShown.slice(0, -1);
       const cmp = comparison(a, shown.slice(0, -1), shown);
       explain.append(linesBox([cur.text, ...cmp.lines].filter(Boolean)));
-      display.update({ notes: shown, marks: cmp.marks, ghosts: cmp.ghosts, staffGhosts: cmp.staffGhosts });
+      display.update({ notes: shown, marks: cmp.marks, ghosts: cmp.ghosts, staffGhosts: cmp.staffGhosts, keySig });
     } else {
       explain.append(linesBox([cur.text || path.desc]));
-      display.update({ notes: shown });
+      display.update({ notes: shown, keySig });
     }
 
     clear(nav);

@@ -2,7 +2,7 @@
 const KEY = 'gammewave.v1';
 const DEFAULTS = {
   notation: 'fr', instrument: 'piano', clef: 'treble', showNames: true,
-  level: 'kid', volume: 0.8, guitarZone: 'low',
+  level: 'kid', volume: 0.8, guitarZone: 'low', caged: 'off',
 };
 
 function load() {
