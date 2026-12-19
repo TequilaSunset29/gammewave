@@ -23,7 +23,7 @@ Réglages : notes **Do Ré Mi** ou **C D E**, **piano** ou **guitare**, **clé d
 2. Menu **⋮**, puis **Ajouter à l'écran d'accueil** (ou **Installer l'application**).
 3. L'icône GammeWave apparaît. Ensuite, l'appli marche même en mode avion.
 
-Il faut que l'appli soit servie en **HTTPS** pour s'installer et utiliser le micro, par exemple avec GitHub Pages (hébergement de fichiers gratuit, sans serveur à gérer).
+Adresse publique : **https://tequilasunset29.github.io/gammewave/** (GitHub Pages, en HTTPS, nécessaire pour l’installation et le micro).
 
 ## Développer
 
