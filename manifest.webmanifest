@@ -1,0 +1,19 @@
+{
+  "name": "GammeWave : gammes et modes",
+  "short_name": "GammeWave",
+  "description": "Apprendre les gammes et les modes en couleurs, au piano et à la guitare. Fonctionne sans Internet.",
+  "lang": "fr",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#150e2e",
+  "theme_color": "#1a1236",
+  "categories": ["education", "music"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
