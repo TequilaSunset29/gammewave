@@ -12,6 +12,7 @@ Tout reste sur le téléphone (réglages, étoiles, son du micro).
 | 🌈 **Les modes** | *Même maison* : l'échelle de lumière, du lydien au locrien, où une seule note descend à chaque marche. *Mêmes notes* : les 7 modes d'une gamme majeure, chacun avec une autre maison. |
 | 🔀 **Les chemins** | Le chemin des mineures (majeure → mélodique → harmonique → naturelle), les cousines relatives, vers la pentatonique, vers le blues, le tour des quintes complet (quintes ou quartes, majeures ou mineures, jusqu'au bouclage enharmonique), et une comparaison libre de deux gammes. |
 | 🧭 **Le cercle** | Cercle des quintes interactif, armures, relatives, et la note qui change d'une case à l'autre. Au niveau avancé, une **vue experte** : armures et nouvelle altération, enharmonies, anneau des accords diminués, accords de la tonalité (I à vii°, avec septièmes), modes, dominantes secondaires, substitution tritonique, homonyme et notes communes. |
+| 🎶 **Les accords** | Progressions d'accords en « arbre vivant » : l'accord en cours au centre, les prochains possibles en cercles reliés par des traits (épais = courant, pointillé = audacieux), couleurs Repos / Élan / Tension / Prêté, une phrase qui explique chaque lien, le collier de la progression joué en boucle (tempo, plaqué ou arpégé), le doigté guitare ou piano. Grands classiques à suivre (pop, années 50, ii–V–I, blues 12 mesures, cadence andalouse…). En avancé : accords de 7e, dominantes secondaires et accords empruntés. |
 | 🎮 **Jouer** | Complète la gamme, L'intrus, À l'oreille, Construis la gamme (sur le clavier ou la guitare), Quelle note a changé ? Chaque jeu a plusieurs niveaux et donne jusqu'à 3 étoiles. |
 | 🎤 **Mon instrument** | Accordeur et « Joue la gamme » : l'appli écoute l'instrument au micro et valide chaque note, sans connexion. |
 
@@ -51,6 +52,10 @@ node tests/pitch.test.mjs
 node tests/tour.test.mjs
 ```
 
+```powershell
+node tests/progressions.test.mjs
+```
+
 **Publier une mise à jour** : changer `VERSION` dans `sw.js`, sinon les téléphones garderont l'ancienne version en cache.
 
 ## Organisation
@@ -59,9 +64,10 @@ node tests/tour.test.mjs
 index.html, manifest.webmanifest, sw.js   page, installation, hors-ligne
 css/style.css                             thème synthwave pastel
 js/theory.js      notes, orthographe des gammes, modes, comparaisons, armures
+js/progressions.js  accords d'une tonalité, enchaînements, classiques, doigtés
 js/audio.js       sons de piano et de guitare fabriqués par le téléphone
 js/pitch.js       détection de hauteur au micro (algorithme YIN)
-js/render/        clavier, manche, portée, escalier, cercle des quintes (SVG)
+js/render/        clavier, manche, portée, escalier, cercle des quintes, arbre d'accords, diagramme d'accord (SVG)
 js/screens/       les écrans de l'appli
 tests/            tests de théorie et de détection de hauteur
 tools/            serveur local, génération des icônes

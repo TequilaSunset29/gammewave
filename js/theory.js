@@ -449,5 +449,12 @@ export function spellPc(letter, pc) {
   return { letter, acc };
 }
 
+// Nom d'accord : « Sol 7 » en français pour les suffixes en lettres, « Sol7 »… sinon « G7 ».
+export function chordName(root, suffix, N = 'fr') {
+  const r = tonicLabel(root, N);
+  if (!suffix) return r;
+  return N === 'fr' && /^[a-z]/i.test(suffix) ? `${r} ${suffix}` : r + suffix;
+}
+
 // Case du cercle (0 = Do, 1 = Sol…) de la tonalité majeure de tonique pc.
 export const circleIndex = (pc) => mod(pc * 7, 12);

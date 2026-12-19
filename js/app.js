@@ -8,6 +8,7 @@ import { exploreScreen } from './screens/explore.js';
 import { modesScreen } from './screens/modes.js';
 import { pathsScreen, compareScreen } from './screens/paths.js';
 import { circleScreen } from './screens/circle.js';
+import { progressionsScreen } from './screens/progressions.js';
 import { gamesScreen } from './screens/games.js';
 import { micScreen } from './screens/mic.js';
 import { settingsScreen } from './screens/settings.js';
@@ -19,6 +20,7 @@ const ROUTES = {
   chemins: pathsScreen,
   comparer: compareScreen,
   cercle: circleScreen,
+  accords: progressionsScreen,
   jouer: gamesScreen,
   micro: micScreen,
   reglages: settingsScreen,

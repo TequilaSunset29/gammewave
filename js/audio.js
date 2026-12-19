@@ -142,6 +142,13 @@ export function playNote(midi, instrument = 'piano', { duration = 1.2, velocity 
   return startVoice(midi, instrument, ctx.currentTime + 0.01, duration, velocity);
 }
 
+// Accord : notes presque ensemble (plaqué) ou l'une après l'autre (arpège).
+export function playChord(midis, instrument = 'piano', { arp = false, step = 0.035, duration = 1.4 } = {}) {
+  audioCtx();
+  const t0 = ctx.currentTime + 0.02;
+  midis.forEach((m, k) => startVoice(m, instrument, t0 + k * (arp ? step : 0.035), duration, midis.length > 1 ? 0.62 : 0.9));
+}
+
 export function stopAll() {
   timers.forEach(clearTimeout);
   timers = [];

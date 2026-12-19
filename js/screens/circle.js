@@ -3,10 +3,11 @@ import { appBar, go, scaleDisplay, linesBox, encodeTonic, segmented } from '../u
 import { settings, remember, recall, isAdvanced } from '../store.js';
 import {
   CIRCLE, getScale, spellScale, chooseOctave, keySignature, tonicLabel, spell, accText, pcSet, mod,
-  SHARP_ORDER, FLAT_ORDER, diatonicChords, spellPc, circleIndex, MODE_BY_DEGREE, fullName, tonicPc,
+  SHARP_ORDER, FLAT_ORDER, diatonicChords, spellPc, circleIndex, MODE_BY_DEGREE, fullName, tonicPc, chordName,
 } from '../theory.js';
 import { renderCircle, renderExpertCircle } from '../render/circle.js';
-import { playNote } from '../audio.js';
+import { playChord as playChordMidis } from '../audio.js';
+import { stackMidis } from '../progressions.js';
 
 const MAJOR = getScale('major');
 const MINOR = getScale('natural_minor');
@@ -26,11 +27,6 @@ const ANALYSES = [
 ];
 const MODE_SHORT = { major: 'ionien', dorian: 'dorien', phrygian: 'phrygien', lydian: 'lydien', mixolydian: 'mixo', natural_minor: 'éolien', locrian: 'locrien' };
 
-export function chordName(root, suffix, N) {
-  const r = tonicLabel(root, N);
-  if (!suffix) return r;
-  return N === 'fr' && /^[a-z]/i.test(suffix) ? `${r} ${suffix}` : r + suffix;
-}
 
 const sigText = (n) => (n === 0 ? '0' : `${Math.abs(n)}${n > 0 ? '♯' : '♭'}`);
 
@@ -72,15 +68,7 @@ export function circleScreen(root) {
   }
 
   function playChord(notes) {
-    let m = 48 + notes[0].pc;
-    if (m > 54) m -= 12;
-    const midis = [m];
-    for (const n of notes.slice(1)) {
-      let x = midis[midis.length - 1] + mod(n.pc - midis[midis.length - 1], 12);
-      if (x === midis[midis.length - 1]) x += 12;
-      midis.push(x);
-    }
-    midis.forEach((x, k) => setTimeout(() => playNote(x, settings.instrument), k * 35));
+    playChordMidis(stackMidis(notes), settings.instrument);
   }
 
   // ---------- Vue experte ----------

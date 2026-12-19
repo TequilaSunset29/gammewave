@@ -1,6 +1,6 @@
 // Service worker : met toute l'appli en cache pour qu'elle marche sans Internet.
 // Changer VERSION à chaque mise à jour pour que les téléphones récupèrent les nouveaux fichiers.
-const VERSION = 'gammewave-v1.1.0';
+const VERSION = 'gammewave-v1.2.0';
 const FILES = [
   './',
   'index.html',
@@ -13,9 +13,12 @@ const FILES = [
   'js/audio.js',
   'js/dom.js',
   'js/pitch.js',
+  'js/progressions.js',
   'js/store.js',
   'js/theory.js',
   'js/ui.js',
+  'js/render/chorddiagram.js',
+  'js/render/chordtree.js',
   'js/render/circle.js',
   'js/render/guitar.js',
   'js/render/keyboard.js',
@@ -28,6 +31,7 @@ const FILES = [
   'js/screens/mic.js',
   'js/screens/modes.js',
   'js/screens/paths.js',
+  'js/screens/progressions.js',
   'js/screens/settings.js',
 ];
 

@@ -7,6 +7,7 @@ const TILES = [
   { path: 'modes', emoji: '🌈', title: 'Les modes', sub: 'Leurs couleurs et leurs liens', c: 'lav' },
   { path: 'chemins', emoji: '🔀', title: 'Les chemins', sub: 'Passer d’une gamme à l’autre', c: 'pink' },
   { path: 'cercle', emoji: '🧭', title: 'Le cercle', sub: 'Quintes et armures', c: 'peach' },
+  { path: 'accords', emoji: '🎶', title: 'Les accords', sub: 'Enchaîner des accords', c: 'lav' },
   { path: 'jouer', emoji: '🎮', title: 'Jouer', sub: 'Petits jeux et étoiles', c: 'mint' },
   { path: 'micro', emoji: '🎤', title: 'Mon instrument', sub: 'Accordeur et micro', c: 'yellow' },
 ];
