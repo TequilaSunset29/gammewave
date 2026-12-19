@@ -17,7 +17,7 @@ export function pill(x, y, text, color, { tonic = false, ghost = false, mark = n
   }));
   g.append(s('text', { x: 0, y: 4.5, 'text-anchor': 'middle', class: 'pill-t', fill: ghost ? color : INK }, text));
   if (degree) g.append(s('text', { x: 0, y: degreeY, 'text-anchor': 'middle', class: 'deg-t ' + (dark ? 'on-light' : 'on-dark') }, degree));
-  if (mark) g.append(s('text', { x: 0, y: markY, 'text-anchor': 'middle', class: 'mark-t' }, { down: '↓', up: '↑', added: '+' }[mark] || ''));
+  if (mark) g.append(s('text', { x: 0, y: markY, 'text-anchor': 'middle', class: 'mark-t' }, { down: '↓', up: '↑', added: '+', same: '=' }[mark] || ''));
   return g;
 }
 

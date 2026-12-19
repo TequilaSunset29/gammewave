@@ -71,3 +71,31 @@ assert.deepEqual(P.chordFingering(P.makeChord('IV', C)).frets, [1, 3, 3, 2, 1, 1
 // Hauteurs
 assert.deepEqual(P.chordMidis(P.makeChord('I', C)), [48, 52, 55]);
 console.log('Progressions : tests réussis');
+
+// Renversements proches : la boucle pop en Do
+{
+  const chords = ['I', 'V', 'vi', 'IV'].map((id) => P.makeChord(id, C));
+  const v = P.voiceChain(chords);
+  assert.deepEqual(v.map((x) => x.midis), [[60, 64, 67], [59, 62, 67], [60, 64, 69], [60, 65, 69]]);
+  assert.deepEqual(v.map((x) => x.inversion), [0, 1, 1, 2]);
+  const plain = P.voiceChain(chords, { near: false });
+  assert.ok(plain.every((x) => x.inversion === 0));
+  assert.equal(P.movesSummary(P.voiceMoves(v[2], v[3])), '2 notes restent, 1 note bouge d’un pas (1 demi-ton en tout)');
+  // Chaque position reste dans la zone et contient les notes de l'accord
+  for (const id of Object.keys(P.DEFS)) {
+    const c = P.makeChord(id, Dmaj);
+    const x = P.voiceChord(c, v[3]);
+    assert.ok(x.midis[0] >= 55 && x.midis[x.midis.length - 1] <= 79, id);
+    assert.deepEqual(new Set(x.midis.map((m) => m % 12)), new Set(c.notes.map((n) => n.pc)), id);
+  }
+  // Une longue progression ne dérive pas
+  const long = P.voiceChain(Array.from({ length: 40 }, (_, i) => P.makeChord(['I', 'IV', 'vii°', 'iii', 'vi', 'ii', 'V'][i % 7], C)));
+  assert.ok(long.every((x) => x.midis[0] >= 55 && x.midis.at(-1) <= 79));
+}
+console.log('Renversements : tests réussis');
+{
+  const v = P.voiceChain(['vi', 'IV'].map((id) => P.makeChord(id, C)), { near: false });
+  assert.deepEqual(P.voiceMoves(v[0], v[1]).map((x) => x.delta), [8, 9, 8]);
+  assert.equal(P.stepWord(1), '½ ton');
+  assert.equal(P.stepWord(5), '2½ tons');
+}

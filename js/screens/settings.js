@@ -3,7 +3,7 @@ import { appBar, segmented, toast } from '../ui.js';
 import { settings, setSetting, resetProgress } from '../store.js';
 import { setVolume, playNote } from '../audio.js';
 
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.3.0';
 
 export function settingsScreen(root) {
   const row = (label, control, hint) => h('div', { class: 'set-row' },

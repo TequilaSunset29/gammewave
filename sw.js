@@ -1,6 +1,6 @@
 // Service worker : met toute l'appli en cache pour qu'elle marche sans Internet.
 // Changer VERSION à chaque mise à jour pour que les téléphones récupèrent les nouveaux fichiers.
-const VERSION = 'gammewave-v1.2.0';
+const VERSION = 'gammewave-v1.3.0';
 const FILES = [
   './',
   'index.html',

@@ -6,7 +6,8 @@ import { getScale, defaultTonic, tonicPc, noteLabel } from '../theory.js';
 import { playChord, playNote } from '../audio.js';
 import {
   DEFS, FN, CLASSICS, makeChord, chordLabel, nextChords, withTarget, linkText, describeChord,
-  chordMidis, chordFingering, keyName,
+  chordFingering, keyName, voiceChain, voiceChord, voiceMoves, movesSummary, stepWord,
+  INVERSION_NAMES, INVERSION_SHORT,
 } from '../progressions.js';
 import { renderChordTree } from '../render/chordtree.js';
 import { renderChordDiagram } from '../render/chorddiagram.js';
@@ -29,6 +30,9 @@ export function progressionsScreen(root) {
   let sevenths = advanced && recall('prog.7', false);
   let tempo = recall('prog.tempo', 90);
   let arp = recall('prog.arp', false);
+  let near = recall('prog.near', true);
+  let bass = recall('prog.bass', advanced);
+  let vo = []; // positions au piano de chaque accord du collier
   let playing = false, playIdx = 0, timers = [];
 
   const key = () => ({ tonic, mode });
@@ -74,14 +78,16 @@ export function progressionsScreen(root) {
   }
 
   // ---------- Son ----------
-  function sound(c, { strong = true } = {}) {
+  const pianoMidis = (v) => (bass ? [v.bass, ...v.midis] : v.midis);
+  const voicingAfter = (c, i) => voiceChord(c, i >= 0 ? vo[i] : null, { near });
+
+  function sound(c, { strong = true, v = null } = {}) {
     if (settings.instrument === 'guitar') {
       const f = chordFingering(c);
       const midis = f.notes.filter(Boolean).map((n) => n.midi);
       playChord(midis, 'guitar', { arp: true, step: arp ? 0.11 : 0.028, duration: strong ? 1.6 : 1 });
     } else {
-      const m = chordMidis(c, 55);
-      playChord([m[0] - 12, ...m], 'piano', { arp, step: 0.12, duration: strong ? 1.5 : 1 });
+      playChord(pianoMidis(v || voiceChord(c)), 'piano', { arp, step: 0.12, duration: strong ? 1.5 : 1 });
     }
   }
 
@@ -104,13 +110,14 @@ export function progressionsScreen(root) {
     selected = null;
     const c = chord(chain[i]);
     const beat = 60 / tempo;
+    vo = voiceChain(chain.map(chord), { near });
     if (arp) {
-      const m = settings.instrument === 'guitar' ? chordFingering(c).notes.filter(Boolean).map((n) => n.midi) : chordMidis(c, 55);
+      const m = settings.instrument === 'guitar' ? chordFingering(c).notes.filter(Boolean).map((n) => n.midi) : vo[i].midis;
       const pattern = settings.instrument === 'guitar' ? [0, m.length - 3, m.length - 2, m.length - 1] : [0, 1, 2, m.length > 3 ? 3 : 1];
-      if (settings.instrument !== 'guitar') playNote(m[0] - 12, 'piano', { duration: beat * 2, velocity: 0.7 });
+      if (settings.instrument !== 'guitar' && bass) playNote(vo[i].bass, 'piano', { duration: beat * 2, velocity: 0.7 });
       pattern.forEach((k, j) => timers.push(setTimeout(() => playing && playNote(m[Math.max(0, k)], settings.instrument, { duration: beat * 1.2, velocity: 0.72 }), j * beat * 500)));
     } else {
-      sound(c, { strong: false });
+      sound(c, { strong: false, v: vo[i] });
     }
     render({ fromLoop: true });
     playIdx++;
@@ -123,14 +130,14 @@ export function progressionsScreen(root) {
     const id = o.chord.id;
     if (classic) {
       const target = classic.def.seq[chain.length];
-      sound(o.chord);
+      sound(o.chord, { v: voicingAfter(o.chord, cursor) });
       if (id !== target) { selected = id; render(); toast('Écoute… ce n’est pas celui-là. Cherche le cercle qui brille ✨'); return; }
       add(id);
       return;
     }
     if (selected === id) { add(id); return; }
     selected = id;
-    sound(o.chord);
+    sound(o.chord, { v: voicingAfter(o.chord, cursor) });
     render();
   }
 
@@ -166,7 +173,7 @@ export function progressionsScreen(root) {
     chain = [def.seq[0]];
     cursor = 0;
     selected = null;
-    sound(chord(def.seq[0]));
+    sound(chord(def.seq[0]), { v: voiceChord(chord(def.seq[0])) });
     remember('prog.mode', mode);
     render();
   }
@@ -262,32 +269,66 @@ export function progressionsScreen(root) {
         class: 'bead' + (i === cursor ? ' cur' : '') + (!classic && i > cursor ? ' after' : '') + (playing && i === cursor ? ' lit' : ''),
         style: { '--fc': FN[c.fn].color },
         'aria-label': `${chordLabel(c, N)}, accord ${i + 1}`,
-        onclick: () => { if (playing) { stopLoop(); renderControls(); } cursor = i; selected = null; sound(c); render(); },
-      }, h('b', null, chordLabel(c, N)), h('small', null, c.label)));
+        onclick: () => { if (playing) { stopLoop(); renderControls(); } cursor = i; selected = null; sound(c, { v: vo[i] }); render(); },
+      }, h('b', null, chordLabel(c, N)), h('small', null, c.label),
+      settings.instrument === 'piano' && vo[i] ? h('span', { class: 'inv-badge', title: INVERSION_NAMES[vo[i].inversion] }, INVERSION_SHORT[vo[i].inversion]) : null));
     });
     if (!classic && cursor < chain.length - 1) {
       chainBox.append(h('p', { class: 'chain-note' }, 'Les perles pâles seront remplacées par ton prochain choix.'));
     }
   }
 
-  function renderFingering(c) {
+  const TONE_NAMES = ['la fondamentale', 'la tierce', 'la quinte', 'la 7e'];
+
+  function renderFingering(c, v, pv) {
     clear(fingBox);
     const names = c.notes.map((n) => noteLabel(n, N)).join(' · ');
     fingBox.append(h('div', { class: 'row between' },
       h('div', null, h('b', { class: 'fing-name' }, chordLabel(c, N)), h('div', { class: 'fing-notes' }, names)),
-      segmented([{ value: 'piano', label: '🎹' }, { value: 'guitar', label: '🎸' }], settings.instrument, (v) => { setSetting('instrument', v); render(); }, 'small')));
+      segmented([{ value: 'piano', label: '🎹' }, { value: 'guitar', label: '🎸' }], settings.instrument, (x) => { setSetting('instrument', x); render(); }, 'small')));
     if (settings.instrument === 'guitar') {
       fingBox.append(h('div', { class: 'cdiag-box' }, renderChordDiagram(chordFingering(c), c, N)));
-    } else {
-      const m = chordMidis(c, 60);
-      const notes = c.notes.map((n, k) => ({ ...n, midi: m[k], idx: k, degree: '1' }));
-      const lo = m[0] - (m[0] % 12), hi = Math.max(lo + 16, m[m.length - 1] + 2);
-      fingBox.append(h('div', { class: 'kbd-box' }, renderKeyboard({ notes, notation: N, lo, hi }).el));
+      return;
     }
+    const noteOf = (chordObj, m) => chordObj.notes.find((n) => n.pc === m % 12);
+    const moves = pv ? voiceMoves(pv.v, v) : null;
+    const marks = new Map();
+    if (moves) moves.forEach((x) => marks.set(x.to, x.delta === 0 ? 'same' : x.delta > 0 ? 'up' : 'down'));
+    const notes = v.midis.map((m) => ({ ...noteOf(c, m), midi: m }));
+    if (bass) notes.push({ ...c.notes[0], midi: v.bass });
+    const ghosts = pv ? pv.v.midis.filter((m) => !v.midis.includes(m)).map((m) => ({ ...noteOf(pv.c, m), midi: m })) : [];
+    const all = [...notes, ...ghosts].map((n) => n.midi);
+    const lo = Math.min(...all) - (Math.min(...all) % 12), hi = Math.max(lo + 16, Math.max(...all) + 2);
+    const rootMidi = bass ? v.bass : v.midis.find((m) => m % 12 === c.pc);
+    fingBox.append(h('div', { class: 'kbd-box' }, renderKeyboard({ notes, ghosts, marks, notation: N, lo, hi, tonicMidi: rootMidi }).el));
+
+    const low = noteOf(c, v.midis[0]);
+    const toneIdx = c.notes.findIndex((n) => n.pc === v.midis[0] % 12);
+    fingBox.append(h('p', { class: 'inv-name' }, h('b', null, `${chordLabel(c, N)}, ${INVERSION_NAMES[v.inversion]}`),
+      ` : ${TONE_NAMES[toneIdx] || 'une note'} ${noteLabel(low, N)} est en bas de la main droite.`));
+    if (moves) {
+      fingBox.append(
+        h('p', { class: 'inv-moves' }, `Depuis ${chordLabel(pv.c, N)} : ${movesSummary(moves)}.`),
+        h('div', { class: 'voice-list' }, moves.map((x) => h('span', { class: 'voice' + (x.delta === 0 ? ' same' : '') },
+          x.delta === 0
+            ? `${noteLabel(noteOf(c, x.to), N)} reste`
+            : `${noteLabel(noteOf(pv.c, x.from), N)} ${x.delta > 0 ? '↗' : '↘'} ${noteLabel(noteOf(c, x.to), N)}`,
+          x.delta ? h('small', null, ` ${stepWord(x.delta)}`) : null))));
+    }
+    fingBox.append(h('div', { class: 'row wrap inv-ctl' },
+      h('button', {
+        class: 'chip' + (near ? ' on' : ''), 'aria-pressed': String(near),
+        onclick: () => { near = !near; remember('prog.near', near); render(); },
+      }, near ? '🎯 Renversements proches' : '🧱 Toujours fondamental'),
+      h('button', {
+        class: 'chip' + (bass ? ' on' : ''), 'aria-pressed': String(bass),
+        onclick: () => { bass = !bass; remember('prog.bass', bass); render(); },
+      }, '🎹 Basse main gauche')));
   }
 
   function render({ fromLoop = false } = {}) {
     const k = key();
+    vo = voiceChain(chain.map(chord), { near });
     const cur = chord(chain[cursor]);
     const prev = cursor > 0 ? chord(chain[cursor - 1]) : null;
     const target = classic ? classic.def.seq[chain.length] : null;
@@ -296,7 +337,7 @@ export function progressionsScreen(root) {
     if (classic && !target) options = [];
     tree = renderChordTree({
       current: cur, previous: prev, options, selected, hint: classic && cursor === chain.length - 1 ? target : null, N,
-      onPick: pick, onCenter: () => sound(cur),
+      onPick: pick, onCenter: () => sound(cur, { v: vo[cursor] }),
     });
     clear(treeBox).append(tree.el);
     if (fromLoop) tree.el.classList.add('quiet');
@@ -313,7 +354,8 @@ export function progressionsScreen(root) {
     }
     renderBanner();
     renderChain();
-    renderFingering(sel ? sel.chord : cur);
+    if (sel) renderFingering(sel.chord, voicingAfter(sel.chord, cursor), { c: cur, v: vo[cursor] });
+    else renderFingering(cur, vo[cursor], cursor > 0 ? { c: prev, v: vo[cursor - 1] } : null);
   }
 
   renderOpts();

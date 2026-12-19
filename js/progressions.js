@@ -322,3 +322,90 @@ function finish(frets, c, barreAllowed) {
 
 // Nom court d'une tonalité pour l'affichage (« Do majeur »).
 export const keyName = (key, N = 'fr') => `${tonicLabel(key.tonic, N)} ${key.mode === 'maj' ? 'majeur' : 'mineur'}`;
+
+// ---------- Renversements au piano : la main bouge le moins possible ----------
+export const INVERSION_NAMES = ['état fondamental', '1er renversement', '2e renversement', '3e renversement'];
+export const INVERSION_SHORT = ['F', '1', '2', '3'];
+const VOICE_LO = 55, VOICE_HI = 79; // de Sol3 à Sol5
+const CENTER = 65;
+
+// Écart entre deux accords : chaque note va vers la plus proche de l'autre accord.
+export function voiceDistance(a, b) {
+  const near = (x, list) => Math.min(...list.map((y) => Math.abs(x - y)));
+  return a.reduce((t, x) => t + near(x, b), 0) + b.reduce((t, y) => t + near(y, a), 0);
+}
+
+// Toutes les positions d'un accord dans la zone de jeu (chaque renversement, chaque octave).
+export function voicingCandidates(c) {
+  const n = c.notes.length;
+  const out = [];
+  for (let k = 0; k < n; k++) {
+    const order = [...c.notes.slice(k), ...c.notes.slice(0, k)];
+    for (let start = VOICE_LO; start < VOICE_LO + 12; start++) {
+      if (mod(start, 12) !== order[0].pc) continue;
+      for (let oct = 0; ; oct += 12) {
+        const fixed = [start + oct];
+        for (const nn of order.slice(1)) {
+          let x = fixed[fixed.length - 1] + mod(nn.pc - fixed[fixed.length - 1], 12);
+          if (x === fixed[fixed.length - 1]) x += 12;
+          fixed.push(x);
+        }
+        if (fixed[fixed.length - 1] > VOICE_HI) break;
+        out.push({ midis: fixed, inversion: k });
+      }
+    }
+  }
+  return out;
+}
+
+// Position choisie : la plus proche de l'accord précédent ; sans précédent, l'état fondamental près du centre.
+export function voiceChord(c, prev = null, { near = true } = {}) {
+  const cands = voicingCandidates(c);
+  const centerCost = (v) => Math.abs(v.midis.reduce((a, b) => a + b, 0) / v.midis.length - CENTER);
+  let pool = cands;
+  if (!near || !prev) pool = cands.filter((v) => v.inversion === 0);
+  let best = null, bestCost = Infinity;
+  for (const v of pool) {
+    const cost = (near && prev ? voiceDistance(v.midis, prev.midis) * 10 : 0) + centerCost(v) + v.inversion * 0.5;
+    if (cost < bestCost) { bestCost = cost; best = v; }
+  }
+  return { ...best, bass: 40 + mod(c.pc - 40, 12) };
+}
+
+// Positions de toute une progression, de proche en proche.
+export function voiceChain(chords, { near = true } = {}) {
+  const out = [];
+  for (const c of chords) out.push(voiceChord(c, out[out.length - 1] || null, { near }));
+  return out;
+}
+
+// Mouvement de chaque voix (sinon : la note d'avant la plus proche de chaque note nouvelle).
+export function voiceMoves(prev, cur) {
+  // Même nombre de notes : chaque voix garde sa place (grave → grave, aiguë → aiguë).
+  if (prev.midis.length === cur.midis.length) return cur.midis.map((m, i) => ({ from: prev.midis[i], to: m, delta: m - prev.midis[i] }));
+  return cur.midis.map((m) => {
+    let from = prev.midis[0];
+    for (const p of prev.midis) if (Math.abs(p - m) < Math.abs(from - m)) from = p;
+    return { from, to: m, delta: m - from };
+  });
+}
+
+export function movesSummary(moves) {
+  const stay = moves.filter((x) => x.delta === 0).length;
+  const step = moves.filter((x) => x.delta !== 0 && Math.abs(x.delta) <= 2).length;
+  const jump = moves.length - stay - step;
+  const parts = [];
+  if (stay) parts.push(stay === 1 ? '1 note reste' : `${stay} notes restent`);
+  if (step) parts.push(step === 1 ? '1 note bouge d’un pas' : `${step} notes bougent d’un pas`);
+  if (jump) parts.push(jump === 1 ? '1 note saute' : `${jump} notes sautent`);
+  const total = moves.reduce((t, x) => t + Math.abs(x.delta), 0);
+  return `${parts.join(', ')} (${total} demi-ton${total > 1 ? 's' : ''} en tout)`;
+}
+
+// Déplacement en tons : « ½ ton », « 1 ton », « 1½ ton », « 2 tons ».
+export function stepWord(d) {
+  const n = Math.abs(d);
+  if (!n) return '=';
+  const whole = Math.floor(n / 2), half = n % 2 ? '½' : '';
+  return `${whole || ''}${half} ton${n >= 4 ? 's' : ''}`;
+}
